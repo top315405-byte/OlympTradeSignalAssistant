@@ -46,7 +46,7 @@ jobs:
       - name: Extract project
         run: |
           mkdir project
-          unzip OlympTradeSignalAssistant_MobileBuild.zip -d project
+          unzip OlympTradeSignalAssistant_MobileBuild_FIXED.zip -d project
 
       - name: Build APK
         run: gradle -p project assembleDebug --stacktrace
