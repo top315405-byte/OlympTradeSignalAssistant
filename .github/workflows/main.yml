@@ -22,13 +22,13 @@ jobs:
           java-version: "17"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: ""
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android licenses
+        run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
 
       - name: Install Android SDK packages
-        run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -37,20 +37,37 @@ jobs:
 
       - name: Extract Android project
         run: |
+          mkdir -p project
           unzip -o OlympTradeSignalAssistant_MobileBuild.zip -d project
 
-      - name: Check project files
+      - name: Fix Java and Kotlin JVM targets
         run: |
-          ls -la project
-          ls -la project/app
+          FILE=$(find project -path '*/app/build.gradle' -type f | head -n 1)
+          if [ -z "$FILE" ]; then
+            FILE=$(find project -path '*/app/build.gradle.kts' -type f | head -n 1)
+          fi
+          if [ -z "$FILE" ]; then
+            echo "ERROR: Cannot find app/build.gradle or app/build.gradle.kts"
+            find project -maxdepth 4 -type f
+            exit 1
+          fi
+          echo "Found: $FILE"
+          if [[ "$FILE" == *.kts ]]; then
+            sed -i 's/JVM_1_8/JVM_17/g; s/jvmTarget = "1.8"/jvmTarget = "17"/g; s/jvmTarget = "1.8"/jvmTarget = "17"/g' "$FILE"
+          else
+            sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g; s/jvmTarget = "1.8"/jvmTarget = "17"/g' "$FILE"
+          fi
+          cat "$FILE"
 
       - name: Build APK
-        working-directory: project
-        run: gradle assembleDebug --stacktrace
+        run: |
+          ROOT=$(find project -name settings.gradle -o -name settings.gradle.kts | head -n 1 | xargs dirname)
+          cd "$ROOT"
+          gradle assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Signal-Assistant-APK
-          path: project/app/build/outputs/apk/debug/app-debug.apk
+          path: project/**/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
