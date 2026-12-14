@@ -9,6 +9,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -23,18 +24,27 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Install SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
+      - name: Extract project ZIP
+        run: |
+          unzip -q OlympTradeSignalAssistant_MobileBuild.zip -d project
+          ls -la project
+
       - name: Build APK
         run: gradle assembleDebug
+        working-directory: project
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Signal-Assistant-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: project/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
