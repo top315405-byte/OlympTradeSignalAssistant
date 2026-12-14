@@ -21,47 +21,52 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android licenses
-        run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
-
-      - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Android SDK
+        run: |
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/android-tools.zip
+          mkdir -p /tmp/android-tools
+          unzip -q /tmp/android-tools.zip -d /tmp/android-tools
+          mkdir -p "$ANDROID_HOME/cmdline-tools/latest"
+          cp -r /tmp/android-tools/cmdline-tools/* "$ANDROID_HOME/cmdline-tools/latest/"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
-      - name: Extract Android project
+      - name: Extract project
         run: |
           mkdir -p project
           unzip -o OlympTradeSignalAssistant_MobileBuild.zip -d project
 
-      - name: Fix Java and Kotlin JVM targets
+      - name: Find Android project
+        run: |
+          echo "Project files:"
+          find project -maxdepth 5 -type f | head -100
+
+      - name: Fix JVM targets
         run: |
           FILE=$(find project -path '*/app/build.gradle' -type f | head -n 1)
           if [ -z "$FILE" ]; then
             FILE=$(find project -path '*/app/build.gradle.kts' -type f | head -n 1)
           fi
           if [ -z "$FILE" ]; then
-            echo "ERROR: Cannot find app/build.gradle or app/build.gradle.kts"
-            find project -maxdepth 4 -type f
+            echo "ERROR: app/build.gradle not found"
             exit 1
           fi
-          echo "Found: $FILE"
-          if [[ "$FILE" == *.kts ]]; then
-            sed -i 's/JVM_1_8/JVM_17/g; s/jvmTarget = "1.8"/jvmTarget = "17"/g; s/jvmTarget = "1.8"/jvmTarget = "17"/g' "$FILE"
-          else
-            sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g; s/jvmTarget = "1.8"/jvmTarget = "17"/g' "$FILE"
-          fi
+          sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g; s/jvmTarget = "1.8"/jvmTarget = "17"/g; s/jvmTarget = '\''1.8'\''/jvmTarget = '\''17'\''/g; s/JVM_1_8/JVM_17/g' "$FILE"
           cat "$FILE"
 
       - name: Build APK
         run: |
           ROOT=$(find project -name settings.gradle -o -name settings.gradle.kts | head -n 1 | xargs dirname)
+          if [ -z "$ROOT" ]; then
+            echo "ERROR: settings.gradle not found"
+            exit 1
+          fi
           cd "$ROOT"
           gradle assembleDebug --stacktrace
 
