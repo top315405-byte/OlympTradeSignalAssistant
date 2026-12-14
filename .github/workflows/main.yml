@@ -42,33 +42,34 @@ jobs:
           mkdir -p project
           unzip -o OlympTradeSignalAssistant_MobileBuild.zip -d project
 
-      - name: Find Android project
+      - name: Create JVM compatibility fix
         run: |
-          echo "Project files:"
-          find project -maxdepth 5 -type f | head -100
+          cat > jvm-fix.init.gradle <<'EOF'
+          allprojects {
+              afterEvaluate {
+                  tasks.configureEach { task ->
+                      if (task instanceof org.gradle.api.tasks.compile.JavaCompile) {
+                          task.sourceCompatibility = "17"
+                          task.targetCompatibility = "17"
+                      }
 
-      - name: Fix JVM targets
-        run: |
-          FILE=$(find project -path '*/app/build.gradle' -type f | head -n 1)
-          if [ -z "$FILE" ]; then
-            FILE=$(find project -path '*/app/build.gradle.kts' -type f | head -n 1)
-          fi
-          if [ -z "$FILE" ]; then
-            echo "ERROR: app/build.gradle not found"
-            exit 1
-          fi
-          sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g; s/jvmTarget = "1.8"/jvmTarget = "17"/g; s/jvmTarget = '\''1.8'\''/jvmTarget = '\''17'\''/g; s/JVM_1_8/JVM_17/g' "$FILE"
-          cat "$FILE"
+                      if (task.class.name.contains("KotlinCompile")) {
+                          task.kotlinOptions.jvmTarget = "17"
+                      }
+                  }
+              }
+          }
+          EOF
 
       - name: Build APK
         run: |
-          ROOT=$(find project -name settings.gradle -o -name settings.gradle.kts | head -n 1 | xargs dirname)
+          ROOT=$(find project \( -name settings.gradle -o -name settings.gradle.kts \) -type f | head -n 1 | xargs dirname)
           if [ -z "$ROOT" ]; then
             echo "ERROR: settings.gradle not found"
             exit 1
           fi
           cd "$ROOT"
-          gradle assembleDebug --stacktrace
+          gradle -I "$GITHUB_WORKSPACE/jvm-fix.init.gradle" assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
